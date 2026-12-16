@@ -44,6 +44,24 @@ $env:SDO_PROFILE_DIR = "$HOME\.sdo_bot_profile"
 
 Для облачного OpenAI-совместимого провайдера укажите его `LLM_BASE_URL`, `LLM_API_KEY` и имя модели в `LLM_MODEL`.
 
+### Локальная GGUF-модель через llama.cpp
+
+Запустите сервер модели в отдельном окне PowerShell:
+
+```powershell
+llama-server -m "C:\path\to\model.gguf" -c 8192 -ngl 0 --host 127.0.0.1 --port 8080 --alias local-model
+```
+
+В другом окне настройте бота. `LLM_API_KEY` для локального сервера — произвольная строка:
+
+```powershell
+$env:LLM_BASE_URL = "http://127.0.0.1:8080/v1"
+$env:LLM_API_KEY = "local"
+$env:LLM_MODEL = "local-model"
+```
+
+Замените путь к GGUF-файлу; `-ngl 0` оставляет вычисления на CPU. Для loopback endpoint бот не использует настройки HTTP-прокси окружения.
+
 Основные параметры таймингов, лимиты шагов и диапазоны текста также находятся в начале `sdo_bot.py`.
 
 ## Запуск

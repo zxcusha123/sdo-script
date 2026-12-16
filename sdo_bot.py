@@ -24,7 +24,9 @@ import random
 import re
 import sys
 import time
+from urllib.parse import urlsplit
 
+import httpx
 from openai import OpenAI
 from playwright.sync_api import sync_playwright
 
@@ -147,6 +149,10 @@ COLLECT_JS = r"""
     const type = (el.type || 'text').toLowerCase();
     if (['hidden', 'submit', 'button', 'image', 'reset', 'file', 'radio', 'checkbox'].includes(type)) return;
     if (!vis(el) || el.disabled || el.readOnly) return;
+    const labels = el.labels ? [...el.labels].map(l => clean(l.textContent)).join(' ') : '';
+    const hint = [type, el.name, el.id, el.placeholder, el.getAttribute('aria-label'), labels].join(' ');
+    if (type === 'email' || type === 'search' ||
+        /поиск|search|e-?mail|newsletter|subscribe|рассылк|подпис/i.test(hint)) return;
     out.inputs.push({
       id: tag(el), type, name: el.name || '', placeholder: el.placeholder || '',
       value: (el.value || '').slice(0, 200), context: ctx(el),
@@ -240,7 +246,14 @@ def page_signature(page, data: dict) -> str:
 #                               LLM
 # =====================================================================
 
-_client = OpenAI(api_key=LLM_API_KEY, base_url=LLM_BASE_URL, timeout=LLM_TIMEOUT)
+_local_endpoint = urlsplit(LLM_BASE_URL).hostname in {"localhost", "127.0.0.1", "::1"}
+_http_client = httpx.Client(trust_env=not _local_endpoint, timeout=LLM_TIMEOUT)
+_client = OpenAI(
+    api_key=LLM_API_KEY,
+    base_url=LLM_BASE_URL,
+    timeout=LLM_TIMEOUT,
+    http_client=_http_client,
+)
 _json_mode = LLM_USE_JSON_MODE
 
 SYSTEM_PROMPT = """Ты помощник, который решает тесты и задания в системе дистанционного обучения.
