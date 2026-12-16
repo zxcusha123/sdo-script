@@ -270,6 +270,7 @@ SYSTEM_PROMPT = """Ты помощник, который решает тесты
 Правила:
 - Используй только id из присланных данных. Не выдумывай id.
 - Для select выбирай реальный вариант, а не заглушку вроде «Выберите опцию».
+- Если несколько select относятся к разным формулировкам (задание на соответствие), верни действие select для каждого незаполненного списка. Сопоставь context списка с его options и укажи точный текст или value варианта.
 - Для вопроса с одним ответом отмечай один радио-вариант; для множественного выбора — все верные чекбоксы.
 - Сначала ответы (fill/select/click по радио и чекбоксам), затем ОДНО нажатие на кнопку проверки/отправки/перехода.
 - Если страница без заданий — нажми кнопку перехода дальше (Далее/Продолжить/Завершить).
@@ -486,6 +487,17 @@ def execute_actions(page, state: dict, actions: list) -> int:
             (buttons if kind_by_id.get(bid) == "button" else first).append(a)
 
     done = 0
+    selected_ids = {
+        s["id"]
+        for s in state["selects"]
+        if any(
+            o["selected"]
+            and not o["disabled"]
+            and o["value"] != ""
+            and not PLACEHOLDER_RE.search(o["text"])
+            for o in s["options"]
+        )
+    }
     for a in first:
         loc = locate(state, a.get("id", ""))
         if loc is None:
@@ -497,6 +509,8 @@ def execute_actions(page, state: dict, actions: list) -> int:
                 ok = do_fill(page, loc, a.get("value", ""))
             elif t == "select":
                 ok = do_select(loc, a.get("value", ""))
+                if ok:
+                    selected_ids.add(str(a.get("id", "")))
             else:
                 ok = do_click(loc)
             log(f"  {t} {a.get('id')} -> {'ok' if ok else 'FAIL'}")
@@ -506,6 +520,10 @@ def execute_actions(page, state: dict, actions: list) -> int:
         rsleep(ACTION_DELAY_MIN, ACTION_DELAY_MAX)
 
     if buttons:
+        unanswered = [s["id"] for s in state["selects"] if s["id"] not in selected_ids]
+        if unanswered:
+            log(f"  кнопку проверки не нажимаю: {len(unanswered)} списков остались без ответа")
+            return done
         a = buttons[-1]  # одна кнопка отправки/перехода, последняя в списке
         loc = locate(state, a.get("id", ""))
         if loc is not None:
